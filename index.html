@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>🥥 2,000 Cocos — Mission Control</title>
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0d1117;
+    --surface2: #161b22;
+    --surface3: #1c2128;
+    --border: #30363d;
+    --green: #3fb950;
+    --green-dim: #1a4a26;
+    --amber: #d29922;
+    --amber-dim: #3d2e0a;
+    --blue: #388bfd;
+    --blue-dim: #0d2149;
+    --red: #f85149;
+    --red-dim: #3d1210;
+    --text: #e6edf3;
+    --text-muted: #7d8590;
+    --text-dim: #484f58;
+    --radius: 8px;
+    --radius-sm: 5px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+    font-size: 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: linear-gradient(rgba(63,185,80,0.015) 1px, transparent 1px);
+    background-size: 100% 32px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; max-width: 480px; margin: 0 auto; padding: 16px 12px 100px; }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 0 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .header-left { display: flex; flex-direction: column; gap: 2px; }
+  .header-title { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--text-muted); }
+  .header-op { font-size: 16px; font-weight: 700; color: var(--green); letter-spacing: 0.05em; }
+  .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .status-dot { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); letter-spacing: 0.08em; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 2s infinite; }
+  .dot.offline { background: var(--red); box-shadow: 0 0 6px var(--red); animation: none; }
+  .dot.syncing { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  .sync-time { font-size: 10px; color: var(--text-dim); }
+
+  /* SYNC BANNER */
+  .banner {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    background: var(--amber-dim);
+    border: 1px solid var(--amber);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--amber);
+  }
+  .banner.show { display: flex; }
+  .banner.error { background: var(--red-dim); border-color: var(--red); color: var(--red); }
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid transparent;
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* MAIN COUNTER */
+  .counter-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .counter-block::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(63,185,80,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .counter-label { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; }
+  .counter-main { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin-bottom: 6px; }
+  .counter-num { font-size: 64px; font-weight: 800; color: var(--green); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 0 30px rgba(63,185,80,0.3); transition: all 0.3s ease; }
+  .counter-sep { font-size: 28px; color: var(--text-dim); }
+  .counter-goal { font-size: 28px; color: var(--text-dim); font-weight: 600; }
+  .progress-wrap { background: var(--surface2); border-radius: 99px; height: 6px; overflow: hidden; margin: 12px 0 8px; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--green-dim), var(--green)); border-radius: 99px; transition: width 0.5s ease; box-shadow: 0 0 8px var(--green); min-width: 4px; }
+  .progress-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); }
+  .pct { color: var(--green); font-weight: 700; }
+
+  /* STATS ROW */
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+  .stat-card.green { border-color: var(--green-dim); }
+  .stat-card.amber { border-color: var(--amber-dim); }
+  .stat-card.blue  { border-color: var(--blue-dim); }
+  .stat-card.red   { border-color: var(--red-dim); }
+  .stat-label { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+  .stat-val { font-size: 28px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat-card.green .stat-val { color: var(--green); }
+  .stat-card.amber .stat-val { color: var(--amber); }
+  .stat-card.blue  .stat-val { color: var(--blue); }
+  .stat-card.red   .stat-val { color: var(--red); }
+  .stat-sub { font-size: 11px; color: var(--text-muted); }
+
+  /* BREAKDOWN */
+  .breakdown { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
+  .breakdown-title { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
+  .breakdown-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .breakdown-row:last-child { margin-bottom: 0; }
+  .br-label { font-size: 12px; color: var(--text-muted); width: 110px; flex-shrink: 0; }
+  .br-bar-wrap { flex: 1; background: var(--surface2); border-radius: 99px; height: 5px; overflow: hidden; }
+  .br-bar { height: 100%; border-radius: 99px; transition: width 0.4s ease; }
+  .br-bar.contestó    { background: var(--green); }
+  .br-bar.no-contestó { background: var(--text-dim); }
+  .br-bar.buzón       { background: var(--amber); }
+  .br-bar.callback    { background: var(--blue); }
+  .br-count { font-size: 12px; font-weight: 700; width: 24px; text-align: right; flex-shrink: 0; }
+
+  /* FORM */
+  .form-block { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .form-title { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 14px; }
+  .form-grid { display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); display: block; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text); font-family: inherit;
+    font-size: 14px; padding: 10px 12px; outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s; -webkit-appearance: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(63,185,80,0.12); }
+  select option { background: var(--surface2); }
+  textarea { resize: vertical; min-height: 60px; }
+
+  /* CHIPS */
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    padding: 8px 14px; border-radius: 99px; border: 1px solid var(--border);
+    font-size: 12px; cursor: pointer; transition: all 0.15s;
+    background: var(--surface2); color: var(--text-muted);
+    flex: 1; text-align: center; min-height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .chip:active { transform: scale(0.96); }
+  .chip.selected.green  { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+  .chip.selected.amber  { background: var(--amber-dim); border-color: var(--amber); color: var(--amber); }
+  .chip.selected.blue   { background: var(--blue-dim);  border-color: var(--blue);  color: var(--blue); }
+  .chip.selected.dim    { background: var(--surface3); border-color: var(--text-dim); color: var(--text-muted); }
+
+  /* DEMO TOGGLE */
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 10px 14px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; min-height: 44px;
+  }
+  .toggle-row:active { opacity: 0.8; }
+  .toggle-label-text { font-size: 13px; color: var(--text); }
+  .toggle-switch { width: 44px; height: 24px; background: var(--surface3); border-radius: 99px; border: 1px solid var(--border); position: relative; transition: background 0.2s, border-color 0.2s; flex-shrink: 0; }
+  .toggle-switch.on { background: var(--green-dim); border-color: var(--green); }
+  .toggle-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-dim); transition: transform 0.2s, background 0.2s; }
+  .toggle-switch.on .toggle-knob { transform: translateX(20px); background: var(--green); }
+
+  /* SUBMIT */
+  .btn-submit {
+    width: 100%; padding: 14px; background: var(--green); color: #000;
+    font-family: inherit; font-size: 13px; font-weight: 800;
+    letter-spacing: 0.1em; text-transform: uppercase; border: none;
+    border-radius: var(--radius); cursor: pointer; transition: all 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-submit:active { transform: scale(0.98); background: #2ea043; }
+  .btn-submit:disabled { background: var(--surface3); color: var(--text-dim); cursor: not-allowed; transform: none; }
+
+  /* FLASH */
+  .flash { display: none; position: fixed; inset: 0; background: rgba(63,185,80,0.08); pointer-events: none; z-index: 999; }
+  @keyframes flashAnim { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* LOG */
+  .log-block { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
+  .log-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .log-title { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--text-muted); }
+  .log-count { font-size: 11px; color: var(--text-dim); }
+  .log-entry {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 12px;
+    align-items: start; position: relative;
+  }
+  .log-entry:last-child { border-bottom: none; }
+  .log-entry-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .log-restaurant { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-phone { font-size: 11px; color: var(--text-muted); }
+  .log-notes { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+  .log-date { font-size: 10px; color: var(--text-dim); }
+  .badge { font-size: 10px; padding: 2px 8px; border-radius: 99px; font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; }
+  .badge.contestó    { background: var(--green-dim); color: var(--green); }
+  .badge.no-contestó { background: var(--surface3);  color: var(--text-dim); }
+  .badge.buzón       { background: var(--amber-dim); color: var(--amber); }
+  .badge.callback    { background: var(--blue-dim);  color: var(--blue); }
+  .badge.demo        { background: #1a2d4a; color: #79c0ff; }
+  .btn-del { position: absolute; top: 10px; right: 10px; background: none; border: none; color: var(--red); font-size: 14px; cursor: pointer; padding: 4px; opacity: 0; transition: opacity 0.15s; line-height: 1; }
+  .log-entry:hover .btn-del { opacity: 1; }
+  .empty-log { padding: 32px 16px; text-align: center; color: var(--text-dim); font-size: 12px; letter-spacing: 0.05em; }
+
+  /* EXPORT */
+  .btn-export {
+    width: 100%; padding: 12px; background: var(--surface2); color: var(--text-muted);
+    font-family: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; border: 1px solid var(--border); border-radius: var(--radius);
+    cursor: pointer; transition: all 0.15s; -webkit-tap-highlight-color: transparent;
+  }
+  .btn-export:active { background: var(--surface3); }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+</style>
+</head>
+<body>
+<div class="flash" id="flash"></div>
+
+<div class="app">
+
+  <header>
+    <div class="header-left">
+      <span class="header-title">OPERACIÓN</span>
+      <span class="header-op">🥥 2,000 COCOS</span>
+    </div>
+    <div class="header-right">
+      <div class="status-dot">
+        <div class="dot" id="statusDot"></div>
+        <span id="statusText">LIVE</span>
+      </div>
+      <span class="sync-time" id="syncTime"></span>
+    </div>
+  </header>
+
+  <!-- SYNC BANNER -->
+  <div class="banner" id="banner">
+    <div class="spinner" id="bannerSpinner"></div>
+    <span id="bannerText">Sincronizando...</span>
+  </div>
+
+  <!-- MAIN COUNTER -->
+  <div class="counter-block">
+    <div class="counter-label">LLAMADAS REALIZADAS</div>
+    <div class="counter-main">
+      <span class="counter-num" id="totalCount">—</span>
+      <span class="counter-sep">/</span>
+      <span class="counter-goal">2,000</span>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-fill" id="progressFill" style="width:0%"></div>
+    </div>
+    <div class="progress-meta">
+      <span class="pct" id="pct">0.0%</span>
+      <span id="remaining">Cargando...</span>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-row">
+    <div class="stat-card green">
+      <span class="stat-label">Hoy</span>
+      <span class="stat-val" id="todayCount">—</span>
+      <span class="stat-sub">llamadas</span>
+    </div>
+    <div class="stat-card amber">
+      <span class="stat-label">Demos</span>
+      <span class="stat-val" id="demoCount">—</span>
+      <span class="stat-sub">agendados</span>
+    </div>
+    <div class="stat-card blue">
+      <span class="stat-label">Contestaron</span>
+      <span class="stat-val" id="answeredCount">—</span>
+      <span class="stat-sub">personas</span>
+    </div>
+    <div class="stat-card red">
+      <span class="stat-label">Callbacks</span>
+      <span class="stat-val" id="callbackCount">—</span>
+      <span class="stat-sub">pendientes</span>
+    </div>
+  </div>
+
+  <!-- BREAKDOWN -->
+  <div class="breakdown">
+    <div class="breakdown-title">Resultados de llamadas</div>
+    <div class="breakdown-row">
+      <span class="br-label">✅ Contestó</span>
+      <div class="br-bar-wrap"><div class="br-bar contestó" id="barContestó" style="width:0%"></div></div>
+      <span class="br-count" id="numContestó">0</span>
+    </div>
+    <div class="breakdown-row">
+      <span class="br-label">📵 No contestó</span>
+      <div class="br-bar-wrap"><div class="br-bar no-contestó" id="barNo" style="width:0%"></div></div>
+      <span class="br-count" id="numNo">0</span>
+    </div>
+    <div class="breakdown-row">
+      <span class="br-label">📬 Buzón</span>
+      <div class="br-bar-wrap"><div class="br-bar buzón" id="barBuzon" style="width:0%"></div></div>
+      <span class="br-count" id="numBuzon">0</span>
+    </div>
+    <div class="breakdown-row">
+      <span class="br-label">🔁 Callback</span>
+      <div class="br-bar-wrap"><div class="br-bar callback" id="barCallback" style="width:0%"></div></div>
+      <span class="br-count" id="numCallback">0</span>
+    </div>
+  </div>
+
+  <!-- FORM -->
+  <div class="form-block">
+    <div class="form-title">+ Registrar llamada</div>
+    <div class="form-grid">
+
+      <div>
+        <label>Restaurante</label>
+        <input type="text" id="fRestaurant" placeholder="Nombre del restaurante" autocomplete="off">
+      </div>
+
+      <div>
+        <label>Teléfono</label>
+        <input type="tel" id="fPhone" placeholder="(787) 000-0000" autocomplete="off">
+      </div>
+
+      <div>
+        <label>Resultado</label>
+        <div class="chips">
+          <div class="chip green" data-val="Contestó" onclick="selectChip(this)">✅ Contestó</div>
+          <div class="chip dim"   data-val="No Contestó" onclick="selectChip(this)">📵 No contestó</div>
+          <div class="chip amber" data-val="Buzón" onclick="selectChip(this)">📬 Buzón</div>
+          <div class="chip blue"  data-val="Callback" onclick="selectChip(this)">🔁 Callback</div>
+        </div>
+      </div>
+
+      <div>
+        <label>Demo / Reunión</label>
+        <div class="toggle-row" onclick="toggleDemo()" id="demoToggle">
+          <span class="toggle-label-text" id="demoLabel">No agendado</span>
+          <div class="toggle-switch" id="toggleSwitch">
+            <div class="toggle-knob"></div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label>Notas (opcional)</label>
+        <textarea id="fNotes" placeholder="Nombre del contacto, observaciones..."></textarea>
+      </div>
+
+      <button class="btn-submit" id="btnSubmit" onclick="submitCall()">
+        <span id="btnIcon">🥥</span>
+        <span id="btnText">REGISTRAR COCO</span>
+      </button>
+
+    </div>
+  </div>
+
+  <!-- LOG -->
+  <div class="log-block">
+    <div class="log-header">
+      <span class="log-title">Historial de llamadas</span>
+      <span class="log-count" id="logCount">—</span>
+    </div>
+    <div id="logList">
+      <div class="empty-log">Cargando datos del Sheet...</div>
+    </div>
+  </div>
+
+  <button class="btn-export" onclick="exportCSV()">⬇ Exportar CSV</button>
+
+</div>
+
+<script>
+  const API = 'https://script.google.com/macros/s/AKfycby6dRFl5QCdnrEbyUvw1frePzxp6w-ajBPQMt1GZw6fAxzZAUQgLw_fC9jkche94z-T/exec';
+
+  let calls = [];
+  let selectedResult = '';
+  let demoOn = false;
+  let submitting = false;
+
+  // ─── BOOT ─────────────────────────────────────────────
+  loadCalls();
+  setInterval(loadCalls, 30000); // auto-refresh every 30s
+
+  // ─── FETCH ALL CALLS ──────────────────────────────────
+  async function loadCalls() {
+    setStatus('syncing');
+    try {
+      const res = await fetch(API, { method: 'GET', redirect: 'follow' });
+      const json = await res.json();
+      // Script returns array or { data: [...] }
+      calls = Array.isArray(json) ? json : (json.data || []);
+      // sort newest first
+      calls.sort((a, b) => new Date(b.ts || b.timestamp) - new Date(a.ts || a.timestamp));
+      setStatus('online');
+      hideBanner();
+      document.getElementById('syncTime').textContent = 'sync ' + fmtTime(new Date());
+      render();
+    } catch (e) {
+      setStatus('offline');
+      showBanner('error', '⚠ Sin conexión — mostrando datos en caché');
+      console.error(e);
+    }
+  }
+
+  // ─── SUBMIT ───────────────────────────────────────────
+  async function submitCall() {
+    if (submitting) return;
+
+    const restaurant = document.getElementById('fRestaurant').value.trim();
+    const phone = document.getElementById('fPhone').value.trim();
+    const notes = document.getElementById('fNotes').value.trim();
+
+    if (!restaurant) {
+      highlight('fRestaurant');
+      return;
+    }
+    if (!selectedResult) {
+      document.querySelectorAll('.chip')[0].style.boxShadow = '0 0 0 2px var(--red)';
+      setTimeout(() => document.querySelectorAll('.chip').forEach(c => c.style.boxShadow = ''), 1500);
+      return;
+    }
+
+    submitting = true;
+    setBtnLoading(true);
+    showBanner('loading', 'Guardando en Google Sheets...');
+
+    const call = {
+      id: Date.now(),
+      ts: new Date().toISOString(),
+      restaurant,
+      phone,
+      result: selectedResult,
+      demo: demoOn,
+      notes,
+    };
+
+    try {
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        redirect: 'follow',
+        body: JSON.stringify({
+          id:         call.id,
+          ts:         call.ts,
+          restaurant: call.restaurant,
+          phone:      call.phone,
+          result:     call.result,
+          demo:       call.demo,
+          notes:      call.notes,
+        }),
+      });
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+
+      // optimistic update
+      calls.unshift(call);
+
+      resetForm();
+      flash();
+      hideBanner();
+      render();
+      // full refresh in background
+      setTimeout(loadCalls, 1000);
+    } catch (e) {
+      showBanner('error', '⚠ Error guardando — intenta de nuevo');
+      console.error(e);
+    } finally {
+      submitting = false;
+      setBtnLoading(false);
+    }
+  }
+
+  // ─── DELETE ───────────────────────────────────────────
+  async function deleteCall(id) {
+    if (!confirm('¿Eliminar esta llamada?')) return;
+    showBanner('loading', 'Eliminando...');
+    try {
+      await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        redirect: 'follow',
+        body: JSON.stringify({ _method: 'DELETE', id }),
+      });
+      calls = calls.filter(c => (c.id || c.ts) !== id);
+      hideBanner();
+      render();
+      setTimeout(loadCalls, 1000);
+    } catch (e) {
+      showBanner('error', '⚠ Error eliminando');
+    }
+  }
+
+  // ─── RENDER ───────────────────────────────────────────
+  function render() {
+    const total = calls.length;
+    const today = todayStr();
+
+    const normalize = c => ({
+      id:         c.id || c.timestamp,
+      ts:         c.ts || c.timestamp,
+      restaurant: c.restaurant || c.restaurante || '',
+      phone:      c.phone || c.telefono || '',
+      result:     c.result || c.resultado || '',
+      demo:       c.demo === true || c.demo === 'TRUE' || c.demo === 'true',
+      notes:      c.notes || c.notas || '',
+    });
+
+    const norm = calls.map(normalize);
+
+    const todayCalls  = norm.filter(c => (c.ts || '').slice(0, 10) === today).length;
+    const demos       = norm.filter(c => c.demo).length;
+    const contested   = norm.filter(c => c.result === 'Contestó').length;
+    const noContested = norm.filter(c => c.result === 'No Contestó').length;
+    const buzon       = norm.filter(c => c.result === 'Buzón').length;
+    const callback    = norm.filter(c => c.result === 'Callback').length;
+
+    // counter
+    document.getElementById('totalCount').textContent = total.toLocaleString();
+    const pct = total / 2000;
+    document.getElementById('progressFill').style.width = Math.min(pct * 100, 100) + '%';
+    document.getElementById('pct').textContent = (pct * 100).toFixed(1) + '%';
+    document.getElementById('remaining').textContent = Math.max(0, 2000 - total).toLocaleString() + ' faltan';
+
+    // stats
+    document.getElementById('todayCount').textContent = todayCalls;
+    document.getElementById('demoCount').textContent = demos;
+    document.getElementById('answeredCount').textContent = contested;
+    document.getElementById('callbackCount').textContent = callback;
+
+    // breakdown
+    const maxBar = Math.max(contested, noContested, buzon, callback, 1);
+    document.getElementById('barContestó').style.width = (contested / maxBar * 100) + '%';
+    document.getElementById('barNo').style.width       = (noContested / maxBar * 100) + '%';
+    document.getElementById('barBuzon').style.width    = (buzon / maxBar * 100) + '%';
+    document.getElementById('barCallback').style.width = (callback / maxBar * 100) + '%';
+    document.getElementById('numContestó').textContent = contested;
+    document.getElementById('numNo').textContent       = noContested;
+    document.getElementById('numBuzon').textContent    = buzon;
+    document.getElementById('numCallback').textContent = callback;
+
+    // log count
+    document.getElementById('logCount').textContent = total + ' registro' + (total !== 1 ? 's' : '');
+
+    // log list
+    const list = document.getElementById('logList');
+    if (norm.length === 0) {
+      list.innerHTML = '<div class="empty-log">Ninguna llamada registrada aún.<br>¡A romper esos cocos!</div>';
+      return;
+    }
+
+    list.innerHTML = norm.map(c => {
+      const d = new Date(c.ts);
+      const dateStr = isNaN(d) ? '—' : d.toLocaleDateString('es-PR', { month: 'short', day: 'numeric' });
+      const timeStr = isNaN(d) ? '' : fmtTime(d);
+      const rClass = c.result === 'Contestó' ? 'contestó'
+        : c.result === 'No Contestó' ? 'no-contestó'
+        : c.result === 'Buzón' ? 'buzón'
+        : 'callback';
+      const delId = JSON.stringify(c.id || c.ts);
+
+      return `
+        <div class="log-entry">
+          <div class="log-entry-main">
+            <span class="log-restaurant">${esc(c.restaurant)}</span>
+            ${c.phone ? `<span class="log-phone">${esc(c.phone)}</span>` : ''}
+            ${c.notes ? `<span class="log-notes">${esc(c.notes)}</span>` : ''}
+            <div style="display:flex;gap:4px;margin-top:3px;flex-wrap:wrap;">
+              <span class="badge ${rClass}">${esc(c.result)}</span>
+              ${c.demo ? '<span class="badge demo">DEMO</span>' : ''}
+            </div>
+          </div>
+          <div class="log-meta">
+            <span class="log-date">${dateStr}</span>
+            <span class="log-date">${timeStr}</span>
+          </div>
+          <button class="btn-del" onclick="deleteCall(${delId})" title="Eliminar">✕</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ─── HELPERS ──────────────────────────────────────────
+  function selectChip(el) {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedResult = el.dataset.val;
+  }
+
+  function toggleDemo() {
+    demoOn = !demoOn;
+    document.getElementById('toggleSwitch').classList.toggle('on', demoOn);
+    document.getElementById('demoLabel').textContent = demoOn ? '✅ Agendado' : 'No agendado';
+  }
+
+  function resetForm() {
+    document.getElementById('fRestaurant').value = '';
+    document.getElementById('fPhone').value = '';
+    document.getElementById('fNotes').value = '';
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+    selectedResult = '';
+    if (demoOn) toggleDemo();
+  }
+
+  function setBtnLoading(on) {
+    const btn = document.getElementById('btnSubmit');
+    btn.disabled = on;
+    document.getElementById('btnIcon').textContent = on ? '' : '🥥';
+    document.getElementById('btnText').textContent = on ? 'GUARDANDO...' : 'REGISTRAR COCO';
+    if (on) {
+      const s = document.createElement('div');
+      s.className = 'spinner';
+      s.id = 'btnSpinner';
+      s.style.borderTopColor = '#000';
+      btn.insertBefore(s, btn.firstChild);
+    } else {
+      const s = document.getElementById('btnSpinner');
+      if (s) s.remove();
+    }
+  }
+
+  function setStatus(state) {
+    const dot  = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    dot.className = 'dot';
+    if (state === 'online')  { text.textContent = 'LIVE'; }
+    if (state === 'syncing') { dot.classList.add('syncing'); text.textContent = 'SYNC'; }
+    if (state === 'offline') { dot.classList.add('offline'); text.textContent = 'OFFLINE'; }
+  }
+
+  function showBanner(type, msg) {
+    const b = document.getElementById('banner');
+    const s = document.getElementById('bannerSpinner');
+    const t = document.getElementById('bannerText');
+    b.className = 'banner show' + (type === 'error' ? ' error' : '');
+    s.style.display = type === 'loading' ? 'block' : 'none';
+    t.textContent = msg;
+  }
+
+  function hideBanner() {
+    document.getElementById('banner').className = 'banner';
+  }
+
+  function flash() {
+    const el = document.getElementById('flash');
+    el.style.display = 'block';
+    el.style.animation = 'none';
+    el.offsetHeight;
+    el.style.animation = 'flashAnim 0.4s ease forwards';
+    setTimeout(() => el.style.display = 'none', 400);
+  }
+
+  function highlight(id) {
+    const el = document.getElementById(id);
+    el.focus();
+    el.style.borderColor = 'var(--red)';
+    setTimeout(() => el.style.borderColor = '', 1500);
+  }
+
+  function todayStr() { return new Date().toISOString().slice(0, 10); }
+  function fmtTime(d) { return d.toLocaleTimeString('es-PR', { hour: '2-digit', minute: '2-digit' }); }
+  function esc(s) {
+    return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function exportCSV() {
+    if (calls.length === 0) return;
+    const header = 'Fecha,Hora,Restaurante,Teléfono,Resultado,Demo Agendado,Notas';
+    const rows = calls.map(c => {
+      const d = new Date(c.ts || c.timestamp || '');
+      return [
+        isNaN(d) ? '' : d.toLocaleDateString('es-PR'),
+        isNaN(d) ? '' : fmtTime(d),
+        `"${((c.restaurant||c.restaurante)||'').replace(/"/g,'""')}"`,
+        `"${((c.phone||c.telefono)||'').replace(/"/g,'""')}"`,
+        c.result || c.resultado || '',
+        (c.demo === true || c.demo === 'TRUE') ? 'Sí' : 'No',
+        `"${((c.notes||c.notas)||'').replace(/"/g,'""')}"`,
+      ].join(',');
+    });
+    const blob = new Blob([[header,...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `2000-cocos-${todayStr()}.csv`;
+    a.click();
+  }
+</script>
+</body>
+</html>
